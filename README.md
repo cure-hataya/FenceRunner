@@ -249,6 +249,34 @@ bash tools/dev.sh toggle    # 关闭，恢复设备真实定位
 
 ---
 
+## 获取可运行版本
+
+v1.0.0 的 Release 提供**完整 APK 直接下载**（353 MB，GitHub 资产上限 2 GB，无需分卷合并）：
+
+```bash
+# 校验
+shasum -a 256 -c SHA256SUMS.txt
+# 期望：FenceRunner-v1.0.0.apk: OK
+# SHA-256: dbd0af18e32d7dad311e892cc43daf50b2350b55c52666e9c086254907f13db1
+
+# 安装
+adb install -r FenceRunner-v1.0.0.apk
+```
+
+| | |
+|---|---|
+| 包名 | `com.gscakids.campusrun.a8fe61b7491164303a149007e9fc18d05` |
+| 桌面图标 | `燃动青春·刷圈v24` |
+| 系统要求 | Android 8.0+（实测 Android 14 / MIUI） |
+
+安装后必须先执行 `bash tools/dev.sh setup` 配置系统级 mock 授权，否则应用会拒绝定位。
+
+> **该 APK 是对目标应用的研究性重打包版本**，内含其代码与资源，
+> 仅用于经授权环境下的安全研究；若权利人提出异议，删除该资产即可 ——
+> 本仓库的源码、补丁脚本与分析工具不包含该应用的任何代码。
+
+---
+
 ## 引用
 
 如果你在论文、课程作业或安全研究中使用了本项目的分析结论，请引用：

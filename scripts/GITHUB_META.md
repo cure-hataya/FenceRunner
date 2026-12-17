@@ -77,7 +77,7 @@ bash scripts/publish.sh
 ```
 
 脚本会完成：前置检查（含密钥扫描）→ 配置 remote → 推送 main →
-创建并推送 tag `v1.0.0` → 校验 release 资产均在 100 MB 以内 →
+创建并推送 tag `v1.0.0` → 校验 release 资产均在 2 GB 以内（GitHub Release 资产上限）→
 创建 Release 并上传 5 个资产。
 
 **认证三选一**：
@@ -98,7 +98,7 @@ git tag -a v1.0.0 -m "FenceRunner v1.0.0"
 git push origin v1.0.0
 
 gh release create v1.0.0 \
-  release/FenceRunner-v1.0.0.apk.part-aa \
+  release/FenceRunner-v1.0.0.apk \
   release/FenceRunner-v1.0.0.apk.part-ab \
   release/FenceRunner-v1.0.0.apk.part-ac \
   release/FenceRunner-v1.0.0.apk.part-ad \
