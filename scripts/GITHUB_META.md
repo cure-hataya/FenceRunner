@@ -1,6 +1,6 @@
 # GitHub 仓库元信息
 
-发布到 https://github.com/cure-hataya/empty 时使用以下内容。
+发布到 https://github.com/cure-hataya/FenceRunner 时使用以下内容。
 
 ---
 
@@ -92,7 +92,7 @@ bash scripts/publish.sh
 
 ```bash
 cd FenceRunner
-git remote add origin https://github.com/cure-hataya/empty.git
+git remote add origin https://github.com/cure-hataya/FenceRunner.git
 git push -u origin main
 git tag -a v1.0.0 -m "FenceRunner v1.0.0"
 git push origin v1.0.0

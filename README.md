@@ -10,7 +10,7 @@
 
 ## ⚠️ 合规声明 / Compliance Notice
 
-**本项目仅用于安全研究与教学 purposes。**
+**本项目仅供安全研究与教学使用（For security research and educational purposes only）。**
 
 使用本工具前，请务必阅读并遵守以下要求：
 
@@ -260,7 +260,7 @@ bash tools/dev.sh toggle    # 关闭，恢复设备真实定位
   note   = {Reverse engineering notes on location integrity and
             anti-cheat detection surfaces in campus fitness applications},
   year   = {2026},
-  url    = {https://github.com/cure-hataya/empty}
+  url    = {https://github.com/cure-hataya/FenceRunner}
 }
 ```
 

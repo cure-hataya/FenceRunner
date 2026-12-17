@@ -16,7 +16,7 @@ set -euo pipefail
 HERE="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$HERE"
 
-REPO_URL="${REPO_URL:-https://github.com/cure-hataya/empty.git}"
+REPO_URL="${REPO_URL:-https://github.com/cure-hataya/FenceRunner.git}"
 REPO_NAME="${REPO_NAME:-empty}"
 OWNER="${OWNER:-cure-hataya}"
 TAG="${TAG:-v1.0.0}"
