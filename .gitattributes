@@ -1,0 +1,6 @@
+* text=auto eol=lf
+*.java text diff=java
+*.smali text
+*.py text diff=python
+*.sh text eol=lf
+*.md text

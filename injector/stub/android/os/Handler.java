@@ -1,0 +1,6 @@
+package android.os;
+public class Handler {
+  public Handler(Looper l){}
+  public boolean postDelayed(Runnable r, long delayMillis){ return true; }
+  public boolean post(Runnable r){ return true; }
+}

@@ -1,0 +1,36 @@
+# 构建产物
+*.apk
+*.apk.001
+*.apk.002
+*.apk.003
+*.apk.004
+*.zip
+build/
+dist/
+out/
+release/*
+!release/RELEASE_NOTES.md
+work/
+smali_out/
+meta/
+
+# 签名密钥 —— 绝不能提交
+*.jks
+*.keystore
+keystore.properties
+
+# 工具链（体积大，可重新下载）
+tools/android/
+tools/jdk/
+tools/bt/
+tools/apktool-cli.jar
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# 编辑器 / 系统
+.DS_Store
+.idea/
+.vscode/
