@@ -136,24 +136,32 @@ FenceRunner/
 │   │   ├── CoordTransform.java      GCJ-02 ⇄ WGS-84
 │   │   └── MockLocation.java       系统级 mock provider
 │   └── stub/android/           Android API 桩（仅供 PC 端编译）
-├── patches/                    ← smali 补丁描述脚本（自动生成，可重复应用）
-├── tools/                      ← 构建 / 分析 / 调试工具
-│   ├── gen_patches.py           从打过补丁的 smali 提取补丁点
+├── patches/                    ← smali 补丁描述脚本（可重复应用）
+│   ├── apply_all.py            批量应用入口
+│   ├── patch_*.py               16 个文件、22 个插入点
+│   └── README.md               各插入点对应的「被绕过的信任边界」对照表
+├── tools/                      ← 构建 / 分析 / 调试 / 测试工具
 │   ├── package.sh               打包流程（apktool → 编译注入器 → 注入 → 签名）
+│   ├── config.py                目标包名等配置（换同类应用改这里）
+│   ├── gen_patches.py           从打过补丁的 smali 提取补丁点
+│   ├── patch_bounds.py          补丁点边界的人工校对表
 │   ├── dev.sh                   设备调试脚本（doctor/setup/run/verify/…）
 │   ├── run_flow.py              一键开跑状态机（按页面文本决策）
 │   ├── ui.py                    uiautomator 精确点击工具
 │   ├── func_test.py             核心算法功能测试（16 项）
 │   ├── test_fence_algo.py       围栏轨迹算法测试（17 项）
 │   ├── dex_link_check.py        跨 dex 链接完整性检查
-│   └── stub_signature_check.py  桩签名 vs 真机 framework 一致性校验
+│   ├── stub_signature_check.py  桩签名 vs 真机 framework 一致性校验
+│   └── e2e_test.py              端到端冒烟测试
 ├── docs/                       ← 分析报告与操作手册
 │   ├── 真机调试记录.md            完整调试过程与根因分析
 │   ├── 功能审计报告.md            定位/围栏/反作弊机制审计
 │   ├── 跑步规则对照.md            目标 App 规则逐条对照
 │   ├── 使用手册.md                操作说明
-│   └── 验证报告.md                实测验证数据
-└── research/                   ← 研究笔记与数据
+│   ├── 验证报告.md                实测验证数据
+│   ├── v9自检清单.md              自检清单
+│   └── 进度存档.md                完整工作日志与踩坑记录
+└── research/NOTES.md           ← 反作弊机制面清单与设计缺陷分析
 ```
 
 ---
@@ -249,19 +257,30 @@ bash tools/dev.sh toggle    # 关闭，恢复设备真实定位
 
 ---
 
-## 获取可运行版本
+## 自行构建
 
-v1.0.0 的 Release 提供**完整 APK 直接下载**（353 MB，GitHub 资产上限 2 GB，无需分卷合并）：
+本仓库**不提供预编译安装包**（构建产物含第三方应用内容，不适合随源码分发）。
+请自行从官方渠道取得目标应用后按下面的流程构建：
 
 ```bash
-# 校验
-shasum -a 256 -c SHA256SUMS.txt
-# 期望：FenceRunner-v1.0.0.apk: OK
-# SHA-256: dbd0af18e32d7dad311e892cc43daf50b2350b55c52666e9c086254907f13db1
+# 1. 反编译目标应用
+apktool d -f work/app.apk -o work/smali_out
 
-# 安装
-adb install -r FenceRunner-v1.0.0.apk
+# 2. 应用补丁（22 个插入点）
+export SMALI_DIR=$PWD/work/smali_out
+python3 patches/apply_all.py
+
+# 3. 编译注入器 → classes6.dex 并注入
+bash tools/package.sh
+
+# 4. 签名并安装
+bash tools/dev.sh install
 ```
+
+构建完成后即可得到可运行安装包。实测产物的 SHA-256 为
+`dbd0af18e32d7dad311e892cc43daf50b2350b55c52666e9c086254907f13db1`
+（用于核对构建是否一致；不同 apktool / 编译环境可能产生字节差异，
+此时以功能验证为准，见 [`docs/验证报告.md`](docs/验证报告.md)）。
 
 | | |
 |---|---|
@@ -271,9 +290,9 @@ adb install -r FenceRunner-v1.0.0.apk
 
 安装后必须先执行 `bash tools/dev.sh setup` 配置系统级 mock 授权，否则应用会拒绝定位。
 
-> **该 APK 是对目标应用的研究性重打包版本**，内含其代码与资源，
-> 仅用于经授权环境下的安全研究；若权利人提出异议，删除该资产即可 ——
-> 本仓库的源码、补丁脚本与分析工具不包含该应用的任何代码。
+> **构建产物说明**：生成的 APK 是对目标应用的研究性重打包版本，
+> 内含该应用的代码与资源，仅用于**经授权环境下的安全研究**。
+> 本仓库分发的源码、补丁描述脚本与分析工具**不包含该应用的任何代码**。
 
 ---
 

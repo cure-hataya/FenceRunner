@@ -8,9 +8,8 @@
 build/
 dist/
 out/
-release/*
-!release/RELEASE_NOTES.md
-!release/PASTE_READY.md
+release/
+artifacts/
 work/
 smali_out/
 meta/
