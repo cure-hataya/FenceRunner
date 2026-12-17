@@ -15,7 +15,9 @@ set -e
 cd "$(dirname "$0")"
 
 ADB=${ADB:-"$(cd "$(dirname "$0")" && pwd)/tools/android/platform-tools/adb"}
-PKG=com.gscakids.campusrun.a8fe61b7491164303a149007e9fc18d05
+# 目标配置（可在 tools/config.py 或环境变量中覆盖）
+CFG_PKG=$(python3 -c "import sys;sys.path.insert(0,'$(dirname "$0")');import config;print(config.TARGET_PKG)" 2>/dev/null || echo com.gscakids.campusrun.a8fe61b7491164303a149007e9fc18d05)
+PKG=${FR_TARGET_PKG:-$CFG_PKG}
 RCV=com.autobrush.inject.AutoBrushReceiver
 ACT=com.autobrush.inject.CONTROL
 APK=autobrush_signed.apk

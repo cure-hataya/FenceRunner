@@ -13,10 +13,13 @@ REL = 'smali_classes3/com/example/xyp/location/LocationForegroundService$startFo
 PATCHES = [
     (
         # 插入内容
-        '    # [AutoBrush] 捕获服务端下发的有效性规则（配速上下限/最低里程/需打卡数）',
-        '    invoke-static {v6}, Lcom/autobrush/inject/AutoBrushPolicy;->captureValidityRule(Ljava/lang/Object;)V',
+        [
+            '    # [AutoBrush] 捕获服务端下发的有效性规则（配速上下限/最低里程/需打卡数）',
+            '    invoke-static {v6}, Lcom/autobrush/inject/AutoBrushPolicy;->captureValidityRule(Ljava/lang/Object;)V',
+            '',
+        ],
         # 锚点（插入到这一行之前）
-        '',
+        ['    if-eqz v6, :cond_2c', '', '    invoke-virtual {v6}, Lcom/example/xyp/network/campus/repository/CampusRunValidityRule;->getMinimumDistanceMeters()Ljava/lang/Double;', ''],
     ),
 ]
 
@@ -33,11 +36,12 @@ def main():
         blob = '\n'.join(block)
         if blob in text:
             continue          # 已打过补丁
-        if anchor and anchor in text:
-            text = text.replace(anchor, blob + '\n' + anchor, 1)
+        ctx = '\n'.join(anchor)
+        if ctx and ctx in text:
+            text = text.replace(ctx, blob + '\n' + ctx, 1)
             applied += 1
         else:
-            print('锚点未找到，补丁未应用: %s' % anchor[:70])
+            print('锚点未找到，补丁未应用:\n' + ctx[:400])
             return 1
     with open(path, 'w', encoding='utf-8') as f:
         f.write(text)

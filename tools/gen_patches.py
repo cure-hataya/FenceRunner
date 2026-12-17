@@ -28,22 +28,96 @@ import sys
 
 MARK = '# [AutoBrush]'
 
-
-def is_ours(line):
-    """判断一行是否属于本项目插入的内容"""
-    s = line.strip()
-    if not s:
-        return False
-    if s.startswith('#'):
-        return True
-    if 'Lcom/autobrush/' in s:
-        return True
-    if re.search(r'\bv(4[89]|[5-9]\d)\b', s):
-        return True
-    return False
+try:
+    from patch_bounds import lookup as _manual_lookup
+except Exception:                                    # pragma: no cover
+    _manual_lookup = None
 
 
-def extract(path):
+# 目标 App 自己的包前缀 —— 指向它们的调用属于原始代码
+APP_PKGS = ('Lcom/example/xyp/', 'Lcom/campus/', 'Lcom/xyp/')
+
+
+# 目标 App 自己的包前缀 —— 指向它们的调用属于原始代码
+APP_PKGS = ('Lcom/example/xyp/', 'Lcom/campus/', 'Lcom/xyp/')
+
+RE_VHIGH = re.compile(r'\bv(4[89]|[5-9]\d)\b')
+RE_CONST0 = re.compile(r'const/4 v\d+, 0x0$')
+
+
+def scan_block(lines, start):
+    """从注释行开始扫描，返回 (插入块结束下标, 锚点行)。
+
+    判据（按顺序）：
+      · 注释行                      → 属于插入块
+      · `.line N`                   → 原始代码，块结束
+      · `:autobrush_*` 标签定义      → 属于插入块；其后的第一条语句即原始代码
+      · 其它标签定义                 → 原始代码，块结束
+      · 引用 Lcom/autobrush/        → 属于插入块
+      · 使用 v48 及以上寄存器        → 属于插入块
+      · 引用 :autobrush_* 标签      → 属于插入块
+      · `goto`（无条件跳转）         → 属于插入块
+      · `if-*` / `goto/`（条件跳转） → 原始代码，块结束
+      · 含 `->` 且目标是 App 自己的类 → 原始代码，块结束
+      · 含 `->` 但目标是系统类/注入器 → 属于插入块
+      · 块内第一条代码              → 属于插入块
+      · 跟在注入器调用之后的简单指令  → 属于插入块
+      · 其它                       → 原始代码，块结束
+    """
+    seen_code = False       # 已遇到代码行（注释不计）
+    seen_auto = False       # 已遇到注入器调用
+    i = start
+    while i < len(lines):
+        s = lines[i].strip()
+        if not s:
+            i += 1
+            continue
+        if s.startswith('#'):
+            i += 1
+            continue
+        if s.startswith('.line'):
+            return i, lines[i]
+        if s.startswith(':'):
+            if s.startswith(':autobrush_'):
+                seen_code = True
+                i += 1
+                continue
+            return i, lines[i]
+        if 'Lcom/autobrush/' in s:
+            seen_auto = True
+            seen_code = True
+            i += 1
+            continue
+        if RE_VHIGH.search(s) or RE_CONST0.search(s):
+            seen_code = True
+            i += 1
+            continue
+        if ':autobrush_' in s:
+            seen_code = True
+            i += 1
+            continue
+        if s.startswith('goto') and not s.startswith('goto/'):
+            seen_code = True
+            i += 1
+            continue
+        if s.startswith('if-') or s.startswith('goto/'):
+            return i, lines[i]
+        if '->' in s:
+            if any(p in s for p in APP_PKGS):
+                return i, lines[i]
+            seen_auto = True
+            seen_code = True
+            i += 1
+            continue
+        if not seen_code or seen_auto:
+            seen_code = True
+            i += 1
+            continue
+        return i, lines[i]
+    return len(lines), ''
+
+
+def extract(path, rel=None):
     """返回 [(块行列表, 锚点行)]"""
     with open(path, encoding='utf-8', errors='replace') as f:
         lines = f.read().split('\n')
@@ -52,17 +126,40 @@ def extract(path):
     while i < len(lines):
         if MARK in lines[i]:
             start = i
+            # 人工校对表优先
+            end_mark = None
+            if _manual_lookup and rel:
+                end_mark = _manual_lookup(rel, lines[i])
+            if end_mark is not None:
+                j = None
+                for k in range(i, len(lines)):
+                    if lines[k].rstrip() == end_mark.rstrip():
+                        j = k
+                        break
+                if j is None:
+                    raise SystemExit(
+                        '人工表指定的结束标志未找到:\n  文件: %s\n  标志: %r' % (rel, end_mark))
+                # 注意：不要裁剪块尾的空行 —— 原文件里块与锚点之间的空行
+                # 是补丁内容的一部分，裁掉会导致应用后行数对不上。
+                block = lines[start:j]
+                # 锚点扩展为「锚点行 + 后续 3 行」，避免锚点文本在文件中重复
+                ctx = [lines[k] for k in range(j, min(j + 4, len(lines)))]
+                out.append((block, ctx))
+                i = j + 1
+                continue
             # 向上吸收紧邻的注释行（有时我把说明写在上一行）
             while start > 0 and lines[start - 1].strip().startswith('#') \
                     and MARK not in lines[start - 1]:
                 start -= 1
-            j = i
-            while j < len(lines) and is_ours(lines[j]):
-                j += 1
-            block = lines[start:j]
-            anchor = lines[j] if j < len(lines) else ''
+            j, anchor = scan_block(lines, i)
+            # 块内向上吸收紧邻的注释（说明写在上一行的情况）
+            a = start
+            while a > 0 and lines[a - 1].strip().startswith('#') \
+                    and MARK not in lines[a - 1]:
+                a -= 1
+            block = lines[a:j]
             out.append((block, anchor))
-            i = j
+            i = j if j > i else i + 1
         else:
             i += 1
     return out
@@ -90,8 +187,11 @@ def main():
                 if not fn.endswith('.smali'):
                     continue
                 p = os.path.join(dirpath, fn)
+                relname = rel_path(src, p).replace(os.sep, '/')
                 try:
-                    pts = extract(p)
+                    pts = extract(p, relname)
+                except SystemExit:
+                    raise
                 except Exception:
                     continue
                 if not pts:
@@ -103,7 +203,7 @@ def main():
 
         for rel, outname, n in index:
             p = os.path.join(src, rel)
-            pts = extract(p)
+            pts = extract(p, rel)
             lines = [
                 '"""',
                 f'自动生成：对 {rel} 的补丁',
@@ -122,8 +222,10 @@ def main():
             for block, anchor in pts:
                 lines.append('    (')
                 lines.append('        # 插入内容')
+                lines.append('        [')
                 for b in block:
-                    lines.append('        %r,' % b)
+                    lines.append('            %r,' % b)
+                lines.append('        ],')
                 lines.append('        # 锚点（插入到这一行之前）')
                 lines.append('        %r,' % anchor)
                 lines.append('    ),')
@@ -143,11 +245,12 @@ def main():
                 "        blob = '\\n'.join(block)",
                 "        if blob in text:",
                 "            continue          # 已打过补丁",
-                "        if anchor and anchor in text:",
-                "            text = text.replace(anchor, blob + '\\n' + anchor, 1)",
+                "        ctx = '\\n'.join(anchor)",
+                "        if ctx and ctx in text:",
+                "            text = text.replace(ctx, blob + '\\n' + ctx, 1)",
                 "            applied += 1",
                 "        else:",
-                "            print('锚点未找到，补丁未应用: %s' % anchor[:70])",
+                "            print('锚点未找到，补丁未应用:\\n' + ctx[:400])",
                 "            return 1",
                 "    with open(path, 'w', encoding='utf-8') as f:",
                 "        f.write(text)",

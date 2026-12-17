@@ -11,7 +11,7 @@
 #      并在「开发者选项 → 选择模拟位置信息应用」中选中「燃动青春·刷圈v13」
 #      （系统级定位接管需要这一步）。
 
-PKG=com.gscakids.campusrun.a8fe61b7491164303a149007e9fc18d05
+PKG=${FR_TARGET_PKG:-$(python3 -c "import sys,os;sys.path.insert(0,os.path.dirname('$0'));import config;print(config.TARGET_PKG)" 2>/dev/null || echo com.gscakids.campusrun.a8fe61b7491164303a149007e9fc18d05)}
 RCV=com.autobrush.inject.AutoBrushReceiver
 ACT=com.autobrush.inject.CONTROL
 

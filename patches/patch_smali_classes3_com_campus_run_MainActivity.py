@@ -1,6 +1,6 @@
 """
 自动生成：对 smali_classes3/com/campus/run/MainActivity.smali 的补丁
-共 2 处插入。
+共 1 处插入。
 
 由 gen_patches.py 从打过补丁的 smali 中提取，请勿手工编辑。
 """
@@ -13,16 +13,24 @@ REL = 'smali_classes3/com/campus/run/MainActivity.smali'
 PATCHES = [
     (
         # 插入内容
-        '    # [AutoBrush] 挂载应用内一键启停悬浮按钮',
-        '    invoke-static {p0}, Lcom/autobrush/inject/AutoBrushUi;->attachButton(Landroid/app/Activity;)V',
+        [
+            '    # [AutoBrush] 挂载应用内一键启停悬浮按钮',
+            '    invoke-static {p0}, Lcom/autobrush/inject/AutoBrushUi;->attachButton(Landroid/app/Activity;)V',
+            '',
+            '    # [AutoBrush] 诊断：确认 smali 补丁确实生效（不依赖注入器任何其他逻辑）',
+            '    const-string v0, "AutoBrush-patched"',
+            '',
+            '    const/4 v1, 0x0',
+            '',
+            '    invoke-static {p0, v0, v1}, Landroid/widget/Toast;->makeText(Landroid/content/Context;Ljava/lang/CharSequence;I)Landroid/widget/Toast;',
+            '',
+            '    move-result-object v0',
+            '',
+            '    invoke-virtual {v0}, Landroid/widget/Toast;->show()V',
+            '',
+        ],
         # 锚点（插入到这一行之前）
-        '',
-    ),
-    (
-        # 插入内容
-        '    # [AutoBrush] 诊断：确认 smali 补丁确实生效（不依赖注入器任何其他逻辑）',
-        # 锚点（插入到这一行之前）
-        '    const-string v0, "AutoBrush-patched"',
+        ['    return-void', '.end method', '', '.method protected onDestroy()V'],
     ),
 ]
 
@@ -39,11 +47,12 @@ def main():
         blob = '\n'.join(block)
         if blob in text:
             continue          # 已打过补丁
-        if anchor and anchor in text:
-            text = text.replace(anchor, blob + '\n' + anchor, 1)
+        ctx = '\n'.join(anchor)
+        if ctx and ctx in text:
+            text = text.replace(ctx, blob + '\n' + ctx, 1)
             applied += 1
         else:
-            print('锚点未找到，补丁未应用: %s' % anchor[:70])
+            print('锚点未找到，补丁未应用:\n' + ctx[:400])
             return 1
     with open(path, 'w', encoding='utf-8') as f:
         f.write(text)

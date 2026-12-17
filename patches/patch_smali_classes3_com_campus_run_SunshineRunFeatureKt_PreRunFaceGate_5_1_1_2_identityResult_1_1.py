@@ -13,10 +13,23 @@ REL = 'smali_classes3/com/campus/run/SunshineRunFeatureKt$PreRunFaceGate$5$1$1$2
 PATCHES = [
     (
         # 插入内容
-        '    # [AutoBrush] 注入模式强制 decision=passed(true)；未启用时仅做 null 兜底',
-        '    invoke-static {}, Lcom/autobrush/inject/AutoBrush;->isEnabled()Z',
+        [
+            '    # [AutoBrush] 注入模式强制 decision=passed(true)；未启用时仅做 null 兜底',
+            '    invoke-static {}, Lcom/autobrush/inject/AutoBrush;->isEnabled()Z',
+            '    move-result v11',
+            '    if-eqz v11, :autobrush_dec_keep',
+            '    invoke-static {}, Lcom/autobrush/inject/AutoBrush;->passedDecision()Ljava/lang/Object;',
+            '    move-result-object p1',
+            '    :autobrush_dec_keep',
+            '    if-nez p1, :autobrush_dec_ok2',
+            '    invoke-static {}, Lcom/autobrush/inject/AutoBrush;->passedDecision()Ljava/lang/Object;',
+            '    move-result-object p1',
+            '    :autobrush_dec_ok2',
+            '    check-cast p1, Lcom/campus/run/OfflineIdentityDecision;',
+            '',
+        ],
         # 锚点（插入到这一行之前）
-        '    move-result v11',
+        ['    .line 292', '    iget-object v1, p0, Lcom/campus/run/SunshineRunFeatureKt$PreRunFaceGate$5$1$1$2$identityResult$1$1;->$faceFailureTracker:Lcom/campus/run/FaceVerificationFailureTracker;', '', '    .line 293'],
     ),
 ]
 
@@ -33,11 +46,12 @@ def main():
         blob = '\n'.join(block)
         if blob in text:
             continue          # 已打过补丁
-        if anchor and anchor in text:
-            text = text.replace(anchor, blob + '\n' + anchor, 1)
+        ctx = '\n'.join(anchor)
+        if ctx and ctx in text:
+            text = text.replace(ctx, blob + '\n' + ctx, 1)
             applied += 1
         else:
-            print('锚点未找到，补丁未应用: %s' % anchor[:70])
+            print('锚点未找到，补丁未应用:\n' + ctx[:400])
             return 1
     with open(path, 'w', encoding='utf-8') as f:
         f.write(text)

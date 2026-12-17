@@ -13,10 +13,13 @@ REL = 'smali_classes3/com/example/xyp/fence/FenceManager.smali'
 PATCHES = [
     (
         # 插入内容
-        '    # [AutoBrush] 捕获围栏配置（多边形 + 打卡点坐标），用于生成合规轨迹',
-        '    invoke-static {v3}, Lcom/autobrush/inject/AutoBrushFence;->captureFenceConfig(Ljava/lang/Object;)V',
+        [
+            '    # [AutoBrush] 捕获围栏配置（多边形 + 打卡点坐标），用于生成合规轨迹',
+            '    invoke-static {v3}, Lcom/autobrush/inject/AutoBrushFence;->captureFenceConfig(Ljava/lang/Object;)V',
+            '',
+        ],
         # 锚点（插入到这一行之前）
-        '',
+        ['    .line 71', '    iput-object v1, v0, Lcom/example/xyp/fence/FenceManager;->displayConfigs:Ljava/util/List;', '', '    .line 72'],
     ),
 ]
 
@@ -33,11 +36,12 @@ def main():
         blob = '\n'.join(block)
         if blob in text:
             continue          # 已打过补丁
-        if anchor and anchor in text:
-            text = text.replace(anchor, blob + '\n' + anchor, 1)
+        ctx = '\n'.join(anchor)
+        if ctx and ctx in text:
+            text = text.replace(ctx, blob + '\n' + ctx, 1)
             applied += 1
         else:
-            print('锚点未找到，补丁未应用: %s' % anchor[:70])
+            print('锚点未找到，补丁未应用:\n' + ctx[:400])
             return 1
     with open(path, 'w', encoding='utf-8') as f:
         f.write(text)

@@ -13,17 +13,23 @@ REL = 'smali_classes3/com/example/xyp/location/LocationForegroundService.smali'
 PATCHES = [
     (
         # 插入内容
-        '    # [AutoBrush] 捕获服务端下发的有效性规则',
-        '    invoke-static {v8}, Lcom/autobrush/inject/AutoBrushPolicy;->captureValidityRule(Ljava/lang/Object;)V',
+        [
+            '    # [AutoBrush] 捕获服务端下发的有效性规则',
+            '    invoke-static {v8}, Lcom/autobrush/inject/AutoBrushPolicy;->captureValidityRule(Ljava/lang/Object;)V',
+            '',
+        ],
         # 锚点（插入到这一行之前）
-        '',
+        ['    if-eqz v8, :cond_1d', '', '    invoke-virtual {v8}, Lcom/example/xyp/network/campus/repository/CampusRunValidityRule;->getMinimumDistanceMeters()Ljava/lang/Double;', ''],
     ),
     (
         # 插入内容
-        '    # [AutoBrush] 捕获 LocationManager 实例，用于无 GPS 信号时主动注入伪造定位',
-        '    invoke-static {v1}, Lcom/autobrush/inject/AutoBrush;->captureLocationManager(Ljava/lang/Object;)V',
+        [
+            '    # [AutoBrush] 捕获 LocationManager 实例，用于无 GPS 信号时主动注入伪造定位',
+            '    invoke-static {v1}, Lcom/autobrush/inject/AutoBrush;->captureLocationManager(Ljava/lang/Object;)V',
+            '',
+        ],
         # 锚点（插入到这一行之前）
-        '',
+        ['    iput-object v1, p0, Lcom/example/xyp/location/LocationForegroundService;->locationManager:Lcom/example/xyp/location/LocationManager;', '', '    .line 271', '    new-instance v1, Lcom/example/xyp/location/TrackRecorder;'],
     ),
 ]
 
@@ -40,11 +46,12 @@ def main():
         blob = '\n'.join(block)
         if blob in text:
             continue          # 已打过补丁
-        if anchor and anchor in text:
-            text = text.replace(anchor, blob + '\n' + anchor, 1)
+        ctx = '\n'.join(anchor)
+        if ctx and ctx in text:
+            text = text.replace(ctx, blob + '\n' + ctx, 1)
             applied += 1
         else:
-            print('锚点未找到，补丁未应用: %s' % anchor[:70])
+            print('锚点未找到，补丁未应用:\n' + ctx[:400])
             return 1
     with open(path, 'w', encoding='utf-8') as f:
         f.write(text)

@@ -18,7 +18,13 @@ import time
 ROOT = os.path.dirname(os.path.abspath(__file__))
 ADB = os.environ.get(
     'ADB', os.path.join(ROOT, 'tools', 'android', 'platform-tools', 'adb'))
-PKG = 'com.gscakids.campusrun.a8fe61b7491164303a149007e9fc18d05'
+sys.path.insert(0, os.path.join(ROOT, 'tools'))
+try:
+    from config import TARGET_PKG as PKG, TARGET_ACTIVITY as ACT
+except Exception:                                     # pragma: no cover
+    PKG = os.environ.get(
+        'FR_TARGET_PKG', 'com.gscakids.campusrun.a8fe61b7491164303a149007e9fc18d05')
+    ACT = PKG + '.com.campus.run.MainActivity'
 REMOTE = '/sdcard/_flow_ui.xml'
 SHOT = '--shot' in sys.argv
 

@@ -19,7 +19,13 @@ import sys
 import time
 
 ADB = os.environ.get('ADB', os.path.join(os.path.dirname(os.path.abspath(__file__)), 'tools', 'android', 'platform-tools', 'adb'))
-PKG = 'com.gscakids.campusrun.a8fe61b7491164303a149007e9fc18d05'
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+try:
+    from config import TARGET_PKG as PKG, receiver as _rcv
+    RCV = _rcv().split('/')[-1]
+except Exception:                                     # pragma: no cover
+    PKG = 'com.gscakids.campusrun.a8fe61b7491164303a149007e9fc18d05'
+    RCV = 'com.autobrush.inject.AutoBrushReceiver'
 RCV = 'com.autobrush.inject.AutoBrushReceiver'
 ACT = 'com.autobrush.inject.CONTROL'
 

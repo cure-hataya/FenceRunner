@@ -13,10 +13,13 @@ REL = 'smali_classes3/com/example/xyp/network/campus/run/CampusRunCoreManager.sm
 PATCHES = [
     (
         # 插入内容
-        '    # [AutoBrush] 捕获反作弊策略（步频/检测/人脸/中断）',
-        '    invoke-static {v0}, Lcom/autobrush/inject/AutoBrushPolicy;->captureAntiCheatPolicy(Ljava/lang/Object;)V',
+        [
+            '    # [AutoBrush] 捕获反作弊策略（步频/检测/人脸/中断）',
+            '    invoke-static {v0}, Lcom/autobrush/inject/AutoBrushPolicy;->captureAntiCheatPolicy(Ljava/lang/Object;)V',
+            '',
+        ],
         # 锚点（插入到这一行之前）
-        '',
+        ['    if-eqz v0, :cond_7', '', '    invoke-static {v2}, Lcom/example/xyp/network/campus/offline/OfflineRunLifecycleKt;->asOfflineSession(Lcom/example/xyp/network/campus/run/CampusPersistedRunState;)Lcom/example/xyp/network/campus/repository/CampusRunSession;', ''],
     ),
 ]
 
@@ -33,11 +36,12 @@ def main():
         blob = '\n'.join(block)
         if blob in text:
             continue          # 已打过补丁
-        if anchor and anchor in text:
-            text = text.replace(anchor, blob + '\n' + anchor, 1)
+        ctx = '\n'.join(anchor)
+        if ctx and ctx in text:
+            text = text.replace(ctx, blob + '\n' + ctx, 1)
             applied += 1
         else:
-            print('锚点未找到，补丁未应用: %s' % anchor[:70])
+            print('锚点未找到，补丁未应用:\n' + ctx[:400])
             return 1
     with open(path, 'w', encoding='utf-8') as f:
         f.write(text)

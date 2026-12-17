@@ -1,6 +1,6 @@
 # 自动生成的补丁脚本
 
-共 16 个文件、24 处插入点。
+共 16 个文件、22 处插入点。
 
 用法：
 
@@ -14,7 +14,7 @@ python3 apply_all.py
 
 | 文件 | 补丁脚本 | 插入点数 |
 |---|---|---|
-| `smali_classes3/com/example/xyp/XypApplication.smali` | `patch_smali_classes3_com_example_xyp_XypApplication.py` | 2 |
+| `smali_classes3/com/example/xyp/XypApplication.smali` | `patch_smali_classes3_com_example_xyp_XypApplication.py` | 1 |
 | `smali_classes3/com/example/xyp/util/StepSensorManager.smali` | `patch_smali_classes3_com_example_xyp_util_StepSensorManager.py` | 1 |
 | `smali_classes3/com/example/xyp/location/LocationForegroundService$startForegroundLocation$1.smali` | `patch_smali_classes3_com_example_xyp_location_LocationForegroundService_startForegroundLocation_1.py` | 1 |
 | `smali_classes3/com/example/xyp/location/LocationManager$locationListener$1.smali` | `patch_smali_classes3_com_example_xyp_location_LocationManager_locationListener_1.py` | 1 |
@@ -24,9 +24,52 @@ python3 apply_all.py
 | `smali_classes3/com/example/xyp/location/AppLocation.smali` | `patch_smali_classes3_com_example_xyp_location_AppLocation.py` | 2 |
 | `smali_classes3/com/example/xyp/network/campus/run/CampusRunCoreManager.smali` | `patch_smali_classes3_com_example_xyp_network_campus_run_CampusRunCoreManager.py` | 1 |
 | `smali_classes3/com/example/xyp/fence/FenceManager.smali` | `patch_smali_classes3_com_example_xyp_fence_FenceManager.py` | 1 |
-| `smali_classes3/com/campus/run/MainActivity.smali` | `patch_smali_classes3_com_campus_run_MainActivity.py` | 2 |
+| `smali_classes3/com/campus/run/MainActivity.smali` | `patch_smali_classes3_com_campus_run_MainActivity.py` | 1 |
 | `smali_classes3/com/campus/run/SunshineRunFeatureKt$RunTrackingFeature$12$13$1$2$verifyResult$1$1.smali` | `patch_smali_classes3_com_campus_run_SunshineRunFeatureKt_RunTrackingFeature_12_13_1_2_verifyResult_1_1.py` | 1 |
 | `smali_classes3/com/campus/run/OfflineFaceVerifierKt.smali` | `patch_smali_classes3_com_campus_run_OfflineFaceVerifierKt.py` | 2 |
 | `smali_classes3/com/campus/run/SunshineRunFeatureKt$PreRunFaceGate$5$1$1$2$identityResult$1$1.smali` | `patch_smali_classes3_com_campus_run_SunshineRunFeatureKt_PreRunFaceGate_5_1_1_2_identityResult_1_1.py` | 1 |
 | `smali_classes3/com/campus/run/SunshineRunFeatureKt$RunTrackingFeature$12$10$1$1$identityResult$1$1.smali` | `patch_smali_classes3_com_campus_run_SunshineRunFeatureKt_RunTrackingFeature_12_10_1_1_identityResult_1_1.py` | 1 |
 | `smali_classes3/com/campus/run/SunshineRunFeatureKt$RunTrackingFeature$12$13$1$2.smali` | `patch_smali_classes3_com_campus_run_SunshineRunFeatureKt_RunTrackingFeature_12_13_1_2.py` | 1 |
+
+---
+
+## 补丁点的技术含义
+
+每个插入点都对应目标 App 中一个具体的**信任边界**，下表列出这些边界
+及其被绕开的方式（这本身是本项目最有研究价值的部分）：
+
+| 目标类 | 插入点作用 | 绕过的机制 |
+|---|---|---|
+| `XypApplication.onCreate` | 启动注入器 + 诊断 Toast | — |
+| `StepSensorManager` | 注入步数（>=0 覆盖原值） | 步频一致性检查 |
+| `AppLocation.<init>` | 强制 `isMock = false` | 客户端的模拟定位判定（8 处字段读取） |
+| `AppLocation.isMock()` | 恒返回 false | 同上（getter 路径） |
+| `LocationManager$locationListener$1.onLocationChanged` | 定位欺骗入口 | 系统定位 → App 位置模型的转换链路 |
+| `LocationManager`（3 处） | 放行 running / 权限 / GPS 可用性检查 | 定位前置门禁 |
+| `TrackRecorder.onLocationReceived` | 拦截真实定位 | 位置点入库前的过滤 |
+| `TrackRecorder`（结束回调） | 同步停止喂点 | — |
+| `LocationForegroundService`（3 处） | 捕获有效性规则 / 捕获 LocationManager 实例 | 配速上下限、最低里程、需打卡数 |
+| `CampusRunCoreManager` | 捕获反作弊策略 | 步频 / 人脸 / 中断检测策略 |
+| `FenceManager.applyConfigs` | 捕获围栏配置（多边形 + 打卡点） | 电子围栏范围与打卡点判定 |
+| `MainActivity.onCreate` | 挂载悬浮控制面板 | — |
+| `OfflineFaceVerifierKt`（2 处） | 跳过帧数检查 / 直接返回 passed | 人脸核验结果判定 |
+| `SunshineRunFeatureKt$*`（4 处） | 强制 `decision = passed` | 开跑前核验 + 途中抽检的结果判定 |
+
+## 可复现性验证
+
+补丁脚本的插入内容与锚点均由人工逐点核对（见 `tools/patch_bounds.py` 的
+`MANUAL_BOUNDS` 表），并做过**往返一致性验证**：
+
+1. 从打过补丁的 smali 中删除每个插入块 → 得到「未打补丁」版本
+2. 运行 `apply_all.py` 重新应用
+3. 与原始打补丁版本**逐字节比对**
+
+**22/22 个插入点往返完全一致**。
+
+```bash
+# 验证脚本会打印每个插入点的插入内容与锚点，人工核对用
+python3 tools/gen_patches.py <smali_out> /tmp/patches
+```
+
+> 换用其它目标应用时，`patches/` 中的类路径需要重新定位
+> （类名与包名属于目标应用自身）；注入器源码与工具链可直接复用。

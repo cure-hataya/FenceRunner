@@ -13,12 +13,21 @@ REL = 'smali_classes3/com/example/xyp/util/StepSensorManager.smali'
 PATCHES = [
     (
         # 插入内容
-        '    # [AutoBrush] 注入步数（>=0 覆盖，<0 走原逻辑）',
-        '    # 比较用的 wide 寄存器对必须用 v4/v5：本方法 .locals 较小，',
-        '    # v2 会被 const-wide 连带覆盖 v3（= p0/this），导致未启用时 NPE。',
-        '    invoke-static {}, Lcom/autobrush/inject/AutoBrush;->currentSteps()J',
+        [
+            '    # [AutoBrush] 注入步数（>=0 覆盖，<0 走原逻辑）',
+            '    # 比较用的 wide 寄存器对必须用 v4/v5：本方法 .locals 较小，',
+            '    # v2 会被 const-wide 连带覆盖 v3（= p0/this），导致未启用时 NPE。',
+            '    invoke-static {}, Lcom/autobrush/inject/AutoBrush;->currentSteps()J',
+            '    move-result-wide v0',
+            '    const-wide/16 v4, 0x0',
+            '    cmp-long v4, v0, v4',
+            '    if-ltz v4, :autobrush_step_skip',
+            '    return-wide v0',
+            '',
+            '    :autobrush_step_skip',
+        ],
         # 锚点（插入到这一行之前）
-        '    move-result-wide v0',
+        ['    .line 237', '    iget-object v0, p0, Lcom/example/xyp/util/StepSensorManager;->tracker:Lcom/example/xyp/util/RunStepTracker;', '', '    invoke-direct {p0}, Lcom/example/xyp/util/StepSensorManager;->monotonicNowMs()J'],
     ),
 ]
 
@@ -35,11 +44,12 @@ def main():
         blob = '\n'.join(block)
         if blob in text:
             continue          # 已打过补丁
-        if anchor and anchor in text:
-            text = text.replace(anchor, blob + '\n' + anchor, 1)
+        ctx = '\n'.join(anchor)
+        if ctx and ctx in text:
+            text = text.replace(ctx, blob + '\n' + ctx, 1)
             applied += 1
         else:
-            print('锚点未找到，补丁未应用: %s' % anchor[:70])
+            print('锚点未找到，补丁未应用:\n' + ctx[:400])
             return 1
     with open(path, 'w', encoding='utf-8') as f:
         f.write(text)
