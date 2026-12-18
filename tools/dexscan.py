@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """最小 DEX 解析器：提取字符串、类/方法/字段索引，供静态核对。"""
-import struct, glob, sys, json
+import struct, glob, sys, json, os
 from collections import defaultdict
 
 def uleb(b, off):
@@ -82,7 +82,8 @@ class Dex:
 if __name__ == '__main__':
     mode = sys.argv[1] if len(sys.argv) > 1 else 'classes'
     all_classes = []; all_methods = []; all_strings = []
-    for fn in sorted(glob.glob('/Users/cure/WorkBuddy/2026-12-14-10-07-21/rdxq_verify/dex/classes*.dex')):
+    dex_dir = os.environ.get('DEX_DIR', '/Users/cure/WorkBuddy/2026-12-14-10-07-21/rdxq_verify/dex')
+    for fn in sorted(glob.glob(os.path.join(dex_dir, 'classes*.dex'))):
         d = Dex(fn)
         all_classes += [c[0] for c in d.classes]
         all_methods += [m[:2] for m in d.methods]

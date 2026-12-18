@@ -33,6 +33,45 @@
    `isProviderEnabled("gps")` 与 `isLocationEnabled()` 的语义在 provider 被替换后
    不再可靠，而应用把它当作安全门禁使用。
 
+## 进度口径与 AI 等效里程（2026-12-18 补充）
+
+服务端进度 DTO `CampusRunProgressDto` 里有**六个并列的口径字段**，
+客户端 `toDomain` 是纯字段搬运（**零浮点运算**），UI 各自格式化：
+
+| 服务端字段 | 领域模型 | 界面 |
+|---|---|---|
+| `actualDistance` | `validDistanceMeters` | 有效里程 |
+| `aiOffsetDistance` | `equivalentDistanceMeters` | **AI等效里程** |
+| `totalDistance` | `totalDistanceMeters` | — |
+| `rewardDistance` | `rewardDistanceMeters` | — |
+| `qualifiedTimes` | `qualifiedCount` | 达标次数 |
+| `aiOffsetTimes` | `aiOffsetTimes` | — |
+
+**AI 等效里程不参与任何上传**：
+`CampusRunSettlementRequest`（18 字段）、`CampusTrackBatchRequest`、
+`CampusTrackPointDto` 里都没有等效/抵扣字段；
+反作弊判据 `CampusCheatBundleDto`（cadence/detect/face/interrupt/multi）
+也没有 AI 项；进度查询走独立的只读接口
+`CampusRunSummaryRiskService`，与上传/结算是两条链路。
+
+**该功能在本版本是演示模式**：训练页标题为「AI等效运动 · 演示模式」，
+APK 内只有人脸/帽子/姿态模型（无运动识别模型），
+`EquivalentExerciseRecord` / `AiTrainingRecord` 仅存本地，
+网络层与仓库层都没有对应类型 → 等效记录根本无法上传。
+
+折算公式（客户端可见）：`等效距离 = 运动时长 × baseMetersPerMinute`
+（`EquivalentSport` 枚举按运动类型查表），记录里带 AI `similarityScore`。
+
+详细分析见 [`docs/AI等效里程机制.md`](../docs/AI等效里程机制.md)。
+
+### 新增的设计缺陷
+
+5. **一张卡片混用两种统计口径**
+   卡片标题写「本学期目标进度」，数值用 km（`targetDistanceMeters` /
+   `validDistanceMeters`），而计划规则里的「目标统计方式」是**按跑步次数**
+   （目标 45 次）。同时 `aiOffsetTimes`（抵扣次数）与 `qualifiedTimes`
+   （达标次数）又是两套计数。用户无法从界面判断「到底还差多少」。
+
 ## 坐标体系
 
 围栏坐标为 **GCJ-02**。推送给系统需转 WGS-84，应用收到后再转回 GCJ-02。
