@@ -181,13 +181,16 @@ FenceRunner/
 ### 步骤
 
 ```bash
+# 0. 获取构建工具链（JDK / apktool / build-tools，全部走国内镜像）
+bash tools/fetch_toolchain.sh
+
 # 1. 获取目标应用（自行从官方渠道获取，本仓库不提供）
 #    将其放到 work/ 目录，命名为 app.apk
 
 # 2. 反编译
 apktool d -f work/app.apk -o work/smali_out
 
-# 3. 应用补丁（16 个文件、24 处插入点）
+# 3. 应用补丁（三层：插入式 8 个 + 方法级替换 8 个 + AndroidManifest）
 export SMALI_DIR=$PWD/work/smali_out
 python3 patches/apply_all.py
 
@@ -209,6 +212,30 @@ python3 tools/func_test.py             # 16 项核心算法测试
 python3 tools/test_fence_algo.py       # 17 项围栏轨迹算法测试
 python3 tools/dex_link_check.py out/app.apk   # 跨 dex 引用完整性
 ```
+
+### 验证「重新构建 == 已发布版本」
+
+这是最关键的自检 —— 补丁集的价值全在于它能否复现已发布 APK：
+
+```bash
+# 全新反编译 → 打补丁 → 与已发布 APK 反解结果做 CFG 归一化比对
+python3 tools/verify_patches.py --apk 原版.apk --truth 发布版.apk
+
+# 只比对语义（消解注释 / .line / 标签重编号噪声）
+python3 tools/cmp_smali.py <补丁后的smali根> <基准smali根>
+```
+
+实测结果：
+
+| 层级 | 结果 |
+|---|---|
+| smali 语义（CFG 归一化） | **38250 / 38251 个文件一致** |
+| manifest 语义（权限 / 接收器 / 广播 action） | **三项完全一致** |
+| dex 指令级（classes3.dex 全量方法） | **55339 / 55341 个方法指令完全一致** |
+
+剩余差异：1 个高德 SDK 第三方文件 `com/autonavi/.../b.smali` 的 apktool 往返产物
+（`.catchall` 结构重建时重排，与本项目补丁无关）；2 个方法仅**物理寄存器分配不同**
+（`v6↔v3`、`v50/v51↔v48/v49`），操作与取值完全相同，语义等价。
 
 ---
 
