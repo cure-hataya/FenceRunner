@@ -30,4 +30,13 @@ ok2, fail2 = run_dir(os.path.join(HERE, 'method'))
 print('[方法级] %d 成功 / %d 失败' % (ok2, fail2))
 
 print('\n完成：%d 成功 / %d 失败' % (ok1 + ok2, fail1 + fail2))
+
+# 第三层：AndroidManifest.xml 补丁（权限 + 静态接收器）
+# 必须单独一步：改的是 manifest 而不是 smali，
+# 且这两处是 Android 14 上「mock 权限」与「广播控制」能工作的前提。
+mret = subprocess.run([sys.executable, os.path.join(HERE, 'manifest_patch.py')])
+if mret.returncode != 0:
+    print('manifest 补丁失败')
+    sys.exit(1)
+
 sys.exit(1 if (fail1 + fail2) else 0)
