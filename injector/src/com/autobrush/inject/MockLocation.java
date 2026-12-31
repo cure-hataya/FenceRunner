@@ -56,10 +56,21 @@ public final class MockLocation {
         if (heartbeat != null) return;
         try {
             heartbeat = new Timer("AutoBrushMockHeartbeat", true);
-            heartbeat.schedule(new TimerTask() {
+            scheduleNext(heartbeat);
+            Log.i(TAG, "heartbeat started (adaptive interval)");
+        } catch (Throwable t) {
+            Log.e(TAG, "startHeartbeat: " + t);
+        }
+    }
+
+    /** 按当前轨迹点自身的时间差调度下一次推点，保证真实配速不漂移。 */
+    private static void scheduleNext(final Timer t) {
+        long delay = Math.max(50L, AutoBrush.nextPointIntervalMs());
+        try {
+            t.schedule(new TimerTask() {
                 @Override public void run() {
                     try {
-                        if (!installed) return;
+                        if (!installed || heartbeat != t) return;
                         // 心跳即轨迹推进器：每次取「下一个点」并推进游标。
                         // 位置必须持续变化，App 才会持续重新做围栏判定；
                         // 若一直推同一个静止点，App 只判一次「围栏外」就不再更新。
@@ -68,15 +79,13 @@ public final class MockLocation {
                         if (g == null) return;
                         double[] w = CoordTransform.gcj02ToWgs84(g[0], g[1]);
                         push(w[0], w[1], AutoBrush.nextSpeed(), 0f);
-                    } catch (Throwable t) {
-                        Log.e(TAG, "heartbeat: " + t);
+                    } catch (Throwable ex) {
+                        Log.e(TAG, "heartbeat: " + ex);
                     }
+                    try { scheduleNext(t); } catch (Throwable ignore) {}
                 }
-            }, 0L, Math.max(200L, AutoBrush.pointIntervalMs()));
-            Log.i(TAG, "heartbeat started");
-        } catch (Throwable t) {
-            Log.e(TAG, "startHeartbeat: " + t);
-        }
+            }, delay);
+        } catch (Throwable ignore) {}
     }
 
     public static void stopHeartbeat() {

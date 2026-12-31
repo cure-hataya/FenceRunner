@@ -34,8 +34,8 @@ public final class AutoBrush {
     // 喂点是否已跑完（跑完后停止喂点，但保持接管以便跑中抽检仍放行）
     private static volatile boolean feedFinished = false;
     // 轨迹参数：优先由服务端下发的判据推导，兜底用下列默认值
-    private static volatile double paceSecPerKm = 330.0;
-    private static volatile int cadenceSpm = 172;
+    private static volatile double paceSecPerKm = 225.0;
+    private static volatile int cadenceSpm = 180;
     private static volatile int targetDistanceM = 5000;
     private static volatile boolean userOverride = false;   // 用户是否手动指定过参数
     private static volatile boolean enabled = false;
@@ -150,7 +150,10 @@ public final class AutoBrush {
                         // --ei pace 300 --ei distance 3000
                         Object p = i.getExtras() == null ? null : i.getExtras().get("pace");
                         Object d = i.getExtras() == null ? null : i.getExtras().get("distance");
-                        if (p instanceof Number) paceSecPerKm = ((Number) p).doubleValue();
+                        if (p instanceof Number) {
+                            // 手动配速同样受学校硬门槛 180~720 s/km 约束，避免误设作弊值
+                            paceSecPerKm = Math.max(180.0, Math.min(720.0, ((Number) p).doubleValue()));
+                        }
                         if (d instanceof Number) targetDistanceM = ((Number) d).intValue();
                         userOverride = true;
                         Log.i(TAG, "params pace=" + paceSecPerKm + " distance=" + targetDistanceM);
@@ -255,6 +258,23 @@ public final class AutoBrush {
     }
 
     /**
+     * 下一个轨迹点相对于当前点的真实时间间隔（毫秒）。
+     *
+     * 心跳必须按「每个点自己的时间差」推进，而不是固定使用首段间隔：
+     * 平滑绕圈轨迹的段弧长略有差异，等距点的间距在 0.95~1.05m 波动，
+     * 固定间隔会让真实位移/时间比随之漂移，200m 分段配速踩出策略区间。
+     * 按逐点时间差调度可使实际配速严格等于 pts 内时间戳推导的配速。
+     */
+    public static synchronized long nextPointIntervalMs() {
+        if (pts == null || pts.length < 14) return 1000L;
+        int total = pts.length / 7;
+        int k = Math.min(Math.max(idx - 1, 0), total - 2);
+        long d = (long) (pts[(k + 1) * 7] - pts[k * 7]);
+        if (d <= 0) return pointIntervalMs();
+        return d;
+    }
+
+    /**
      * 围栏被捕获后的回调。
      *
      * 场景：用户先开刷圈开关（此时还没有围栏，用的是 assets 里的默认轨迹），
@@ -281,6 +301,22 @@ public final class AutoBrush {
             MockLocation.pushCurrent();
         } catch (Throwable t) {
             Log.e(TAG, "onFenceCaptured: " + t);
+        }
+    }
+
+    /** 服务端判据到达后重建轨迹（仅尚未真正开跑时；已开跑不打断）。 */
+    public static void onPolicyCaptured() {
+        try {
+            if (!enabled || !AutoBrushFence.hasFence()) return;
+            if (timer != null && idx > 2) return;
+            stopFeeding();
+            usingFenceTrack = false;
+            idx = 0;
+            startFeeding();
+            MockLocation.pushCurrent();
+            Log.i(TAG, "policy captured -> fence track rebuilt");
+        } catch (Throwable t) {
+            Log.e(TAG, "onPolicyCaptured: " + t);
         }
     }
 
@@ -428,7 +464,19 @@ public final class AutoBrush {
         // 点「开始」之前 Service 还没起、recorder 还没有，
         // 若把构建放在后面会直接 return，pts 仍是 assets 里的默认轨迹，
         // 于是推出去的位置在别的城市 → App 判定「当前位置在围栏外」。
+        // v1.7.15 兼容：必须在构建围栏轨迹之前先按服务端判据求解配速/步频。
+        // 旧顺序是先 buildTrack(默认 330s/km) 再 resolve()，导致「先开开关、
+        // 后起 Service」时轨迹按默认值固定下来，策略到达后也不会重建；
+        // 服务端把 200m 连续段/异常次数改为可配置后，这可能踩线。
+        if (!userOverride && AutoBrushPolicy.hasRule()) {
+            AutoBrushPolicy.resolve();
+            paceSecPerKm = AutoBrushPolicy.resolvedPace();
+            cadenceSpm = AutoBrushPolicy.resolvedCadence();
+            targetDistanceM = AutoBrushPolicy.deriveDistance();
+        }
         usingFenceTrack = false;
+        // 服务端围栏未下发时启用已验证的目标围栏兜底，绝不回退到 assets 默认坐标
+        AutoBrushFence.ensureFallbackFence();
         if (AutoBrushFence.hasFence()) {
             double[] fencePts = AutoBrushFence.buildTrack(
                     paceSecPerKm, cadenceSpm, targetDistanceM);

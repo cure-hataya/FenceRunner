@@ -18,6 +18,18 @@ public final class AutoBrushPolicy {
 
     private static final String TAG = "AutoBrushPolicy";
 
+    // ---- 合理配速带（秒/公里，数值越小越快）----
+    // 学校每 200m 分段硬门槛：3'00"–12'00"（180–720 s/km）。
+    // 200m 分段配速有 ±3~5 s/km 的离散波动，故向内留 15 s/km 余量。
+    // 再限制最快不快于 200 s/km（3'20"/km，5.0m/s），避免瞬时速度 /
+    // 50m 连续速度 / RunPaceGuard 判为"过快作弊"。
+    private static final double HARD_MIN_PACE = 180.0;   // 最快允许配速
+    private static final double HARD_MAX_PACE = 720.0;   // 最慢允许配速
+    private static final double SAFE_MARGIN = 15.0;      // 200m 分段波动余量
+    private static final double FAST_FLOOR = 200.0;      // 合理跑步最快配速
+    private static final double PREFERRED_PACE = 225.0;  // 目标 3'45"/km（4.44m/s）
+    private static final int DEFAULT_CADENCE = 180;      // 无步频策略时的默认步频
+
     // 有效性规则
     private static volatile Double minPaceSecPerKm = null;   // 配速下限（秒/公里），低于=过快
     private static volatile Double maxPaceSecPerKm = null;   // 配速上限（秒/公里），高于=过慢
@@ -49,6 +61,7 @@ public final class AutoBrushPolicy {
 
             Log.i(TAG, "validityRule: paceRange=[" + minPaceSecPerKm + "," + maxPaceSecPerKm
                     + "] minDist=" + minDistanceMeters + " requiredCheckpoints=" + requiredCheckpoints);
+            try { AutoBrush.onPolicyCaptured(); } catch (Throwable ignore) {}
         } catch (Throwable t) {
             Log.e(TAG, "captureValidityRule: " + t);
         }
@@ -74,6 +87,7 @@ public final class AutoBrushPolicy {
             Log.i(TAG, "antiCheat: cadenceEnabled=" + cadenceEnabled
                     + " segmentCadence=" + segmentCadence + " totalCadence=" + totalCadence
                     + " segmentStride=" + segmentStride + " totalStride=" + totalStride);
+            try { AutoBrush.onPolicyCaptured(); } catch (Throwable ignore) {}
         } catch (Throwable t) {
             Log.e(TAG, "captureAntiCheatPolicy: " + t);
         }
@@ -117,27 +131,33 @@ public final class AutoBrushPolicy {
         double lo = minPaceSecPerKm != null ? minPaceSecPerKm : Double.NaN;
         double hi = maxPaceSecPerKm != null ? maxPaceSecPerKm : Double.NaN;
 
-        // --- 第一步：配速取区间中值（配速是硬门槛：过快/过慢都作废）---
+        // --- 第一步：在合规窗口内尽量快，但恪守合理跑步配速带 ---
+        // 合法窗口 = 服务端区间 ∩ 学校硬门槛，再向内收 SAFE_MARGIN 抵消
+        // 200m 分段离散波动；目标取 PREFERRED_PACE，且不低于 FAST_FLOOR。
         double pace;
-        if (!Double.isNaN(lo) && !Double.isNaN(hi)) {
-            // 区间中值距两端最远，是配速判据下最稳的取值
-            pace = (lo + hi) / 2.0;
-        } else if (!Double.isNaN(lo)) {
-            pace = lo * 1.05;
-        } else if (!Double.isNaN(hi)) {
-            pace = hi * 0.92;
+        if (!Double.isNaN(lo) || !Double.isNaN(hi)) {
+            double wLo = (!Double.isNaN(lo) ? Math.max(lo, HARD_MIN_PACE) : HARD_MIN_PACE)
+                    + SAFE_MARGIN;
+            double wHi = (!Double.isNaN(hi) ? Math.min(hi, HARD_MAX_PACE) : HARD_MAX_PACE)
+                    - SAFE_MARGIN;
+            double lower = Math.max(wLo, FAST_FLOOR);
+            if (wHi >= lower) {
+                pace = Math.max(lower, Math.min(wHi, PREFERRED_PACE));
+            } else {
+                // 服务端区间过窄：退回区间中值，仅保留硬门槛夹逼
+                pace = (!Double.isNaN(lo) && !Double.isNaN(hi))
+                        ? (lo + hi) / 2.0
+                        : (!Double.isNaN(lo) ? lo + SAFE_MARGIN : hi - SAFE_MARGIN);
+            }
         } else {
-            pace = 330.0;
+            // 未捕获到服务端规则时使用安全默认 3'45"/km
+            pace = PREFERRED_PACE;
         }
-        // 先按学校硬规则夹逼：每 200m 配速必须在 3'00"–12'00"（180–720 s/km）之间，
-        // 这是后台判成绩的硬门槛，客户端的 run 判据区间只是它的子集。
-        pace = Math.max(180, Math.min(720, pace));
-        // 再尽量落进服务端下发的区间（App 端据此判「配速异常」）。
-        // 两者冲突时以学校硬规则为准：后台判无效比分速异常提示更严重。
-        if (!Double.isNaN(lo) && pace < lo) pace = Math.max(lo, 180);
-        if (!Double.isNaN(hi) && pace > hi) pace = Math.min(hi, 720);
-        // 夹逼后仍要确保落在官方区间内
-        pace = Math.max(180, Math.min(720, pace));
+        // 先按合理跑步配速带夹逼，再强制满足服务端下发区间（服务端优先）。
+        pace = Math.max(FAST_FLOOR, Math.min(HARD_MAX_PACE, pace));
+        if (!Double.isNaN(lo)) pace = Math.max(pace, Math.max(lo, HARD_MIN_PACE));
+        if (!Double.isNaN(hi)) pace = Math.min(pace, Math.min(hi, HARD_MAX_PACE));
+        pace = Math.max(HARD_MIN_PACE, Math.min(HARD_MAX_PACE, pace));
 
         // --- 第二步：步长 / 步频 ---
         // 判据方向（RunCadenceGuard.exceeds）：实际值 > 上限 才算异常，
@@ -158,7 +178,7 @@ public final class AutoBrushPolicy {
             cad = Math.max(60, (int) Math.floor(cMax * 0.88));
             if (cad > 240) cad = 240;
         } else {
-            cad = 172;
+            cad = DEFAULT_CADENCE;
         }
         // 步长由步频与速度推出
         double stride = speed * 60.0 / cad;
@@ -214,9 +234,9 @@ public final class AutoBrushPolicy {
         return null;
     }
 
-    private static volatile double resolvedPace = 330.0;
-    private static volatile int resolvedCadence = 172;
-    private static volatile double resolvedStride = 1.06;
+    private static volatile double resolvedPace = PREFERRED_PACE;
+    private static volatile int resolvedCadence = DEFAULT_CADENCE;
+    private static volatile double resolvedStride = 1.481;
 
     public static double resolvedPace() { return resolvedPace; }
     public static int resolvedCadence() { return resolvedCadence; }
@@ -240,9 +260,9 @@ public final class AutoBrushPolicy {
      * 故取上限的 95% 作为目标步频，留 5% 余量；无要求则用 172。
      */
     public static int deriveCadence() {
-        if (!cadenceEnabled) return 172;
+        if (!cadenceEnabled) return DEFAULT_CADENCE;
         int req = requiredCadence();
-        if (req <= 0) return 172;
+        if (req <= 0) return DEFAULT_CADENCE;
         int c = (int) Math.floor(req * 0.95);
         if (c < 100) c = 100;
         if (c > 220) c = 220;

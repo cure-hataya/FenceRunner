@@ -38,8 +38,15 @@ public final class AutoBrushSpoof {
         // 关键：mock provider 已经在推送 WGS-84 坐标了，系统回调拿到的就是它。
         // 此时**绝不能**再改写——否则会把 WGS-84 当成 GCJ-02 再设一遍，
         // App 随后再做一次 GPS→GCJ-02 转换 → 双重转换 → 位置偏出围栏几百米。
-        if (MockLocation.isInstalled()) {
-            Log.i(TAG, "mock provider active, keep original WGS-84");
+        // v1.7.15 兼容：新版 LocationManager.startLocation 同时订阅 gps / fused / network，
+        // fused 是系统真实 provider，不会被 mock provider 覆盖；若放行，真实坐标会经
+        // SystemLocationSelection 混入 locationFlow，把轨迹拉出围栏。
+        // 因此仅对 mock provider 自身的 gps/network 回调保持原样，其余 provider（fused 等）
+        // 一律改写为当前轨迹点的 WGS-84 坐标。
+        String provider = real.getProvider();
+        if (MockLocation.isInstalled()
+                && ("gps".equals(provider) || "network".equals(provider))) {
+            Log.i(TAG, "mock provider active, keep original WGS-84: " + provider);
             return false;
         }
         try {

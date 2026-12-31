@@ -69,8 +69,13 @@ FenceRunner 是一个**针对校园跑类应用的定位链路研究工具集**�
 | 3 | 服务端下发的 `displayConfigs` 会被 `mergeFenceConfigs()` **合并成一份**，客户端围栏点因此可能横跨上百公里 | 任何「按围栏点生成轨迹」的实现都会跑出围栏 |
 | 4 | 反作弊判据包含**步频**、**200m 分段配速**、**最低里程**、**打卡点数量**、**途中人脸抽检**、**双开检测** | 其中真正难以伪造的只有人脸与传感器一致性 |
 | 5 | 系统定位总开关 `location_providers_allowed` 需要包含 `fused`/`passive` 才会让 `isLocationEnabled()` 返回 true | 注入 mock provider 后需额外处理，否则应用直接拒绝定位 |
+| 6 | v1.7.16 新增越界距离判据 `OUTSIDE_DISTANCE_POLICY`：**越界累计距离 > 目标里程 × 0.3 判违规**（4 个新类 `OutsideFenceDistance*`） | 只要轨迹全程在围栏内且计分闸门常开，该判据永不触发；但它说明服务端开始关注「围栏外溜达再回来」的模式 |
+| 7 | v1.7.16 围栏列表接口 `activeAreasList` **只在开跑后或离线配置同步时请求**；非开放时段 App 从不拉取围栏（HTTP 实证） | 「围栏无下发」是调用时机设计而非故障；离线配置同步链是唯一可在开跑前捕获服务端围栏的挂载点 |
+| 8 | v1.7.16 开跑定位门槛改为 `isUsableForRunStart()`：`isRunLocationSource && !isMock && 时间戳合法 && 坐标合法`，且 App 同时订阅 `gps`/`fused`/`network` | 单点覆盖 `isMock` 后该门槛恒通过；`fused` 也必须被 mock provider 覆盖，否则真实坐标会混入 |
 
 完整清单与复现细节见 [`docs/功能审计报告.md`](docs/功能审计报告.md)。
+v1.7.15 → v1.7.16 的完整 diff 结论、围栏下发根因、官方更新分发链路核实与
+22 个补丁的兼容性分析见 [`docs/逆向结论-v1.7.16.md`](docs/逆向结论-v1.7.16.md)。
 
 ---
 
