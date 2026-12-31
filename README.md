@@ -165,9 +165,26 @@ FenceRunner/
 │   ├── 使用手册.md                操作说明
 │   ├── 验证报告.md                实测验证数据
 │   ├── v9自检清单.md              自检清单
+│   ├── 逆向结论-v1.7.16.md        v1.7.15→v1.7.16 diff 与更新分发链路核实
 │   └── 进度存档.md                完整工作日志与踩坑记录
 └── research/NOTES.md           ← 反作弊机制面清单与设计缺陷分析
 ```
+
+---
+
+## 在线展示 / Live Demo
+
+研究过程中发现，目标平台厂商在同一腾讯云账号（COS APPID `1301487603`，与官方
+APK 分发桶 `app.gscakids.com` 同属一个账号）上部署了一个 Web 端演示站点：
+
+> **[燃动青春Pro · 校园阳光跑](https://zxx2023-1301487603.cos.ap-guangzhou.myqcloud.com/xyp-pro/index.html)**
+> <https://zxx2023-1301487603.cos.ap-guangzhou.myqcloud.com/xyp-pro/index.html>
+
+**此网址并非本仓库作者构建的页面，也不是本项目的逆向构建 Demo。** 它是目标 App
+厂商自行部署的 Web 端演示（`xyp-pro` 与其 API 域名 `xyp.gscakids.com` 同源），
+本仓库仅在研究中将其作为「被分析平台的界面与功能展示」收录引用，收录行为不代表
+作者参与其构建、部署或维护，也不代表对其内容与服务的任何认可。该站点的可用性、
+内容变更与下线均由其部署方决定，与本仓库无关。
 
 ---
 
